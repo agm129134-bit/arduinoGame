@@ -15,8 +15,6 @@ public class RollingSkyJumpDetector : MonoBehaviour
     public float jumpCooldown = 0.35f;
 
     private float cooldownTimer = 0f;
-    private float lastDistance = 50f;
-    private bool wasHandNear = false;
 
     private KeyCode customKeyJump = KeyCode.Space;
 
@@ -44,33 +42,8 @@ public class RollingSkyJumpDetector : MonoBehaviour
             return;
         }
 
-        // 2. 超音波上下拍動 / 壓下跳躍檢測
-        if (arduino != null && arduino.distance > 0)
-        {
-            float dist = arduino.distance;
-
-            // 判斷手掌是否進入有效範圍
-            if (dist < maxDetectionDistance)
-            {
-                // 當手掌由高處下壓進入觸發範圍 (或上下抽動)，且冷卻完畢時起跳
-                if (dist <= triggerDistance && !wasHandNear && cooldownTimer <= 0)
-                {
-                    wasHandNear = true;
-                    TriggerJump($"超音波感應 ({dist:F1} cm)");
-                }
-                else if (dist > triggerDistance + 5f)
-                {
-                    // 手掌抬起，重置手勢準備下一次拍跳
-                    wasHandNear = false;
-                }
-            }
-            else
-            {
-                wasHandNear = false;
-            }
-
-            lastDistance = dist;
-        }
+        // 超音波跳躍統一由 RollingSkyBallController 判定 (上膛→觸發、忽略 999 無效讀數)。
+        // 這裡不再重複偵測：舊邏輯會在開局或回波掉失 (999) 後，因前方近距離物體而誤跳。
     }
 
     void TriggerJump(string source)

@@ -1395,6 +1395,12 @@ public class RollingSkyGameManager : MonoBehaviour
 
             if (progressText != null)
             {
+                // 場景預設的進度文字框只有 200×50 (給一般關卡的「45%」用)，天梯這行很長會被切掉：放寬並允許溢出
+                progressText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                progressText.verticalOverflow = VerticalWrapMode.Overflow;
+                if (progressText.fontSize > 26) progressText.fontSize = 26;
+                RectTransform prt = progressText.GetComponent<RectTransform>();
+                if (prt != null && prt.sizeDelta.x < 1200f) prt.sizeDelta = new Vector2(1200f, 60f);
                 progressText.text = $"▲ 高度: <color=lime>{currentHeight:F1}m</color> / 500m ({ratio:P0})  {zoneName}  |  ★ 最佳: <color=yellow>{bestHeight}m</color>";
             }
             if (progressBar != null) progressBar.value = ratio;
@@ -1574,6 +1580,17 @@ public class RollingSkyGameManager : MonoBehaviour
                     gameOverProgressText.verticalOverflow = VerticalWrapMode.Overflow;
                 }
             }
+            else if (PlayerPrefs.GetInt("IsSkyTowerMode", 0) == 1)
+            {
+                float height = (ball != null) ? Mathf.Max(0f, ball.position.y) : 0f;
+                int bestHeight = PlayerPrefs.GetInt("SkyTower_BestHeight", 0);
+                if (gameOverProgressText != null)
+                {
+                    gameOverProgressText.text = $"通天天梯到達高度: {height:F1} m (最佳: {bestHeight} m)";
+                    gameOverProgressText.horizontalOverflow = HorizontalWrapMode.Wrap;
+                    gameOverProgressText.verticalOverflow = VerticalWrapMode.Overflow;
+                }
+            }
             else
             {
                 float percent = Mathf.Clamp01(currentDist / trackLength) * 100f;
@@ -1609,18 +1626,33 @@ public class RollingSkyGameManager : MonoBehaviour
             }
         }
 
+        // 通天天梯也是走這個勝利流程，但 SelectedLevel 仍是上次玩的關卡，不能沿用關卡文字與通關標記
+        bool isSkyTower = PlayerPrefs.GetInt("IsSkyTowerMode", 0) == 1;
+
         // 強制更新進度條為 100% 完美通關狀態
         if (progressBar != null) progressBar.value = 1.0f;
-        if (progressText != null) progressText.text = "100%";
+        if (progressText != null) progressText.text = isSkyTower ? "▲ 高度: <color=lime>500m</color> / 500m  【登頂成功】" : "100%";
 
-        // 標記本關卡已通關
         int currentLevel = PlayerPrefs.GetInt("SelectedLevel", 1);
-        PlayerPrefs.SetInt($"Level_{currentLevel}_Completed", 1);
+        if (isSkyTower)
+        {
+            PlayerPrefs.SetInt("SkyTower_BestHeight", Mathf.Max(500, PlayerPrefs.GetInt("SkyTower_BestHeight", 0)));
+        }
+        else if (!isEndlessMode)
+        {
+            // 標記本關卡已通關
+            PlayerPrefs.SetInt($"Level_{currentLevel}_Completed", 1);
+        }
         PlayerPrefs.Save();
 
         if (victoryPanel != null)
         {
             EnsureVictoryPanelButtons(victoryPanel, GetDefaultFont());
+
+            Transform titleT = victoryPanel.transform.Find("Title");
+            Text titleText = (titleT != null) ? titleT.GetComponent<Text>() : null;
+            if (titleText != null)
+                titleText.text = isSkyTower ? "🏆 成功登頂通天天梯！" : "🎉 100% 完美通關！";
 
             Transform subT = victoryPanel.transform.Find("Sub");
             if (subT != null)
@@ -1630,7 +1662,9 @@ public class RollingSkyGameManager : MonoBehaviour
                 {
                     t.horizontalOverflow = HorizontalWrapMode.Wrap;
                     t.verticalOverflow = VerticalWrapMode.Overflow;
-                    if (currentLevel >= 10)
+                    if (isSkyTower)
+                        t.text = "恭喜登上 500 米通天天梯頂端！\n專注與毅力，無人能擋！";
+                    else if (currentLevel >= 10)
                         t.text = "恭喜征服第 10 關！通關全系列所有關卡！\n你是真正的滾球之王！";
                     else
                         t.text = $"恭喜征服第 {currentLevel} 關！晶彩跳躍，勢不可擋！";
@@ -1641,7 +1675,7 @@ public class RollingSkyGameManager : MonoBehaviour
             Transform tRestart = victoryPanel.transform.Find("Btn_Restart");
             Transform tMainMenu = victoryPanel.transform.Find("Btn_MainMenu");
 
-            bool canGoNext = (currentLevel < 10) && !isEndlessMode;
+            bool canGoNext = (currentLevel < 10) && !isEndlessMode && !isSkyTower;
             if (tNext != null)
             {
                 tNext.gameObject.SetActive(canGoNext);
