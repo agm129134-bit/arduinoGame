@@ -10,6 +10,18 @@ $gameExe = "$proj\Builds\RollingBall_v$Version\ThiefGameUnity.exe"
 $out = "$proj\Builds\RollingBall_v${Version}.exe"
 if (-not (Test-Path $zip)) { throw "找不到 $zip，請先用 ReleaseBuilder 打包" }
 
+# 冒煙測試：無畫面啟動遊戲 12 秒，主選單若有腳本遺失 (Library 快取不一致時會發生) 就拒絕打包
+if (Test-Path $gameExe) {
+    $smokeLog = Join-Path $env:TEMP "rollingball_smoke.log"
+    Remove-Item $smokeLog -ErrorAction SilentlyContinue
+    $p = Start-Process $gameExe -ArgumentList "-batchmode", "-nographics", "-logFile", $smokeLog -PassThru
+    Start-Sleep -Seconds 12
+    if (-not $p.HasExited) { $p | Stop-Process -Force }
+    $bad = Select-String -Path $smokeLog -Pattern "referenced script.*is missing|Exception" | ForEach-Object { $_.Line }
+    if ($bad) { throw "冒煙測試失敗，遊戲有腳本遺失或例外：`n$($bad -join "`n")`n請刪除 Library 後重新用 ReleaseBuilder 打包" }
+    "冒煙測試通過"
+}
+
 $work = Join-Path $env:TEMP "rollingball_launcher"
 New-Item -ItemType Directory -Force $work | Out-Null
 Copy-Item $zip "$work\game.zip" -Force
@@ -23,7 +35,8 @@ if (Test-Path $gameExe) {
 }
 
 # 版本號寫進組件，啟動器用它決定解壓資料夾
-"[assembly: System.Reflection.AssemblyVersion(`"$Version.0`")]`n[assembly: System.Reflection.AssemblyTitle(`"極速躍動 3D`")]" |
+$buildId = "$Version+" + (Get-FileHash $zip -Algorithm SHA256).Hash.Substring(0, 16)
+"[assembly: System.Reflection.AssemblyVersion(`"$Version.0`")]`n[assembly: System.Reflection.AssemblyInformationalVersion(`"$buildId`")]`n[assembly: System.Reflection.AssemblyTitle(`"極速躍動 3D`")]" |
     Set-Content "$work\AssemblyInfo.cs" -Encoding UTF8
 
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"

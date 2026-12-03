@@ -18,14 +18,19 @@ static class Launcher
     [STAThread]
     static int Main(string[] args)
     {
-        string version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+        Assembly asm = Assembly.GetExecutingAssembly();
+        string version = asm.GetName().Version.ToString(3);
+        // 每次打包都不同的建置編號：同版本重新打包時 (例如修正後重發) 也會重新解壓，不會沿用舊檔
+        var info = (AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(asm, typeof(AssemblyInformationalVersionAttribute));
+        string buildId = info != null ? info.InformationalVersion : version;
         string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RollingLeap3D");
         string installDir = Path.Combine(root, "v" + version);
         string marker = Path.Combine(installDir, ".installed");
 
         try
         {
-            if (!File.Exists(marker)) ExtractWithProgress(root, installDir, marker);
+            if (!File.Exists(marker) || File.ReadAllText(marker).Trim() != buildId)
+                ExtractWithProgress(root, installDir, marker, buildId);
 
             string exe = Directory.GetFiles(installDir, GameExe, SearchOption.AllDirectories).FirstOrDefault();
             if (exe == null) throw new FileNotFoundException("找不到 " + GameExe);
@@ -46,7 +51,7 @@ static class Launcher
         }
     }
 
-    static void ExtractWithProgress(string root, string installDir, string marker)
+    static void ExtractWithProgress(string root, string installDir, string marker, string buildId)
     {
         Application.EnableVisualStyles();
         var form = new Form
@@ -68,7 +73,7 @@ static class Launcher
         Exception error = null;
         form.Shown += (s, e) => new Thread(() =>
         {
-            try { Extract(root, installDir, marker); }
+            try { Extract(root, installDir, marker, buildId); }
             catch (Exception ex) { error = ex; }
             form.BeginInvoke((Action)form.Close);
         }) { IsBackground = true }.Start();
@@ -76,7 +81,7 @@ static class Launcher
         if (error != null) throw error;
     }
 
-    static void Extract(string root, string installDir, string marker)
+    static void Extract(string root, string installDir, string marker, string buildId)
     {
         Directory.CreateDirectory(root);
         // 先解到暫存資料夾再改名，避免中途關掉留下半套檔案
@@ -91,6 +96,6 @@ static class Launcher
             zip.ExtractToDirectory(temp);
         }
         Directory.Move(temp, installDir);
-        File.WriteAllText(marker, DateTime.Now.ToString("o"));
+        File.WriteAllText(marker, buildId);
     }
 }
