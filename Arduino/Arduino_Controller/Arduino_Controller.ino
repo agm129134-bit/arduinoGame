@@ -56,11 +56,13 @@ void loop() {
   float ay = event.acceleration.y;
   float az = event.acceleration.z;
 
-  // 3. 讀取搖桿 X/Y 及按鈕
-  int jx = analogRead(JOY_X);
-  int jy = analogRead(JOY_Y);
+  // 3. 搖桿：目前沒有接搖桿，A0/A1 空接會讀到雜訊，導致選單與鏡頭亂動。
+  //    固定送出中心值 512 與「未按下」。之後接回搖桿時，把 HAS_JOYSTICK 改成 true。
+  const bool HAS_JOYSTICK = false;
+  int jx = HAS_JOYSTICK ? analogRead(JOY_X) : 512;
+  int jy = HAS_JOYSTICK ? analogRead(JOY_Y) : 512;
   // 按鈕預設 HIGH，按下為 LOW，取反後 1 代表按下
-  int btn = (digitalRead(JOY_BTN) == LOW) ? 1 : 0;
+  int btn = (HAS_JOYSTICK && digitalRead(JOY_BTN) == LOW) ? 1 : 0;
 
   // 4. 打包為 Unity ArduinoReceiver 專用傳輸字串
   // 格式: D:20.5|AX:1.2|AY:0.5|AZ:9.8|JX:512|JY:512|B:0

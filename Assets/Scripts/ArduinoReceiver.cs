@@ -21,6 +21,33 @@ public class ArduinoReceiver : MonoBehaviour
 
     public bool IsConnected => serialPort != null && serialPort.IsOpen;
 
+    // 搖桿沒接時 A0/A1 空接，讀值每筆在數百單位間來回跳 (例: 712 → 864 → 695 → 882)。
+    // 真人手推不可能每 50ms 反轉方向一次，偵測到這種抖動就把搖桿視為未連接，固定回報中心值。
+    public bool JoystickFloating { get; private set; } = true; // 開機先視為未連接，穩定約 2 秒才啟用，避免開頭幾筆雜訊移動選單
+    private Vector2 lastRawJoy = new Vector2(512, 512);
+    private Vector2 lastJoyDelta = Vector2.zero;
+    private int joyNoiseScore = 40;
+    private const float JoyFlipThreshold = 60f;
+    private const int JoyNoiseOn = 4;     // 連續約 4 次反轉 → 判定空接
+    private const int JoyNoiseMax = 40;   // 約 2 秒沒有反轉才解除
+
+    void FilterJoystick(Vector2 raw)
+    {
+        Vector2 delta = raw - lastRawJoy;
+        bool flipX = Mathf.Abs(delta.x) > JoyFlipThreshold && Mathf.Abs(lastJoyDelta.x) > JoyFlipThreshold && Mathf.Sign(delta.x) != Mathf.Sign(lastJoyDelta.x);
+        bool flipY = Mathf.Abs(delta.y) > JoyFlipThreshold && Mathf.Abs(lastJoyDelta.y) > JoyFlipThreshold && Mathf.Sign(delta.y) != Mathf.Sign(lastJoyDelta.y);
+
+        if (flipX || flipY) joyNoiseScore = Mathf.Min(joyNoiseScore + 10, JoyNoiseMax);
+        else if (joyNoiseScore > 0) joyNoiseScore--;
+
+        if (joyNoiseScore >= JoyNoiseOn * 10) JoystickFloating = true;
+        else if (joyNoiseScore == 0) JoystickFloating = false;
+
+        lastJoyDelta = delta;
+        lastRawJoy = raw;
+        joystick = JoystickFloating ? new Vector2(512, 512) : raw;
+    }
+
     void Awake()
     {
         // 確保切換場景或重複加載時不會中斷
@@ -94,6 +121,8 @@ public class ArduinoReceiver : MonoBehaviour
     {
         if (string.IsNullOrEmpty(data)) return;
         string[] parts = data.Split('|');
+        Vector2 rawJoy = lastRawJoy;
+        bool gotJoy = false;
         foreach (string part in parts)
         {
             string[] kvp = part.Split(':');
@@ -108,13 +137,14 @@ public class ArduinoReceiver : MonoBehaviour
                         case "AX": acceleration.x = value; break;
                         case "AY": acceleration.y = value; break;
                         case "AZ": acceleration.z = value; break;
-                        case "JX": joystick.x = value; break;
-                        case "JY": joystick.y = value; break;
+                        case "JX": rawJoy.x = value; gotJoy = true; break;
+                        case "JY": rawJoy.y = value; gotJoy = true; break;
                         case "B": isButtonPressed = (value == 1); break;
                     }
                 }
             }
         }
+        if (gotJoy) FilterJoystick(rawJoy);
     }
 
     void OnApplicationQuit()

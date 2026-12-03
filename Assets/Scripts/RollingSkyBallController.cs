@@ -51,6 +51,14 @@ public class RollingSkyBallController : MonoBehaviour
     private float currentForwardInput = 0f;
     private float lastUltrasonicDist = 50f;
     private float ultrasonicJumpCooldown = 0f;
+    private bool ultrasonicArmed = false;      // 手需先「穩定」離開到門檻+5cm 外，才能再觸發一次跳躍
+    private float ultrasonicFarTime = 0f;      // 連續處於門檻+5cm 外的時間
+    private float ultrasonicNearTime = 0f;     // 連續處於門檻內的時間
+    private const float UltrasonicConfirmTime = 0.08f; // 讀值需持續超過一筆 (Arduino 每 50ms 一筆)，單筆誤讀不算
+
+    // 加速度計：Arduino 送的是 m/s²，換算成 g
+    private const float Gravity = 9.81f;
+    private Vector2 tiltSmoothed = Vector2.zero;
     private Vector3 skyTowerSpawnPos = new Vector3(0, 1.5f, -4f);
 
     void Awake()
@@ -200,15 +208,26 @@ public class RollingSkyBallController : MonoBehaviour
 
             float dist = arduino.distance;
             float jumpThresh = PlayerPrefs.GetFloat("Jump_Distance", 20.0f);
-            float delta = dist - lastUltrasonicDist;
 
-            // 推進手勢檢測：距離快速縮小 (delta < -4.5) 或達到門檻 (dist < jumpThresh)，響應大幅提速
-            if ((delta < -4.5f || (dist <= jumpThresh && lastUltrasonicDist > jumpThresh + 1.2f)) && ultrasonicJumpCooldown <= 0f)
+            // 跳躍條件：手先穩定離開到「門檻+5cm」外 (上膛)，再穩定推進到門檻內 → 跳一次。
+            // 超出量測範圍 (Arduino 沒收到回波時送 999) 或 ≤2cm 都是無效讀數，不上膛也不觸發，
+            // 避免回波偶爾掉失時，前方近距離物體一回來就被當成推手。
+            bool valid = dist > 2f && dist < 300f;
+            bool far = valid && dist > jumpThresh + 5f;
+            bool near = valid && dist <= jumpThresh;
+
+            ultrasonicFarTime = far ? ultrasonicFarTime + Time.deltaTime : 0f;
+            ultrasonicNearTime = near ? ultrasonicNearTime + Time.deltaTime : 0f;
+
+            if (ultrasonicFarTime >= UltrasonicConfirmTime) ultrasonicArmed = true;
+
+            if (ultrasonicArmed && ultrasonicNearTime >= UltrasonicConfirmTime && ultrasonicJumpCooldown <= 0f)
             {
                 jumpBufferTimer = jumpBufferTime;
                 ultrasonicJumpCooldown = 0.35f;
+                ultrasonicArmed = false;
             }
-            lastUltrasonicDist = Mathf.Lerp(lastUltrasonicDist, dist, Time.deltaTime * 10f);
+            if (valid) lastUltrasonicDist = dist;
         }
 
         // 當處於跳躍緩衝期且具備起跳條件時，立即起跳！
@@ -321,11 +340,15 @@ public class RollingSkyBallController : MonoBehaviour
         float pitchInput = 0f;
         if (arduino != null)
         {
-            // 在通天天梯模式下給予 0.09f 專屬平穩靜止死區，防止手部自然生理微抖導致微滑步
-            float activeDeadzone = isSkyTowerMode ? Mathf.Max(tiltDeadzone, 0.09f) : tiltDeadzone;
+            // 死區至少 0.08g (約 4.5 度)：感測器平放時本身就有約 ±0.05g 的偏差與抖動
+            float activeDeadzone = Mathf.Max(tiltDeadzone, isSkyTowerMode ? 0.09f : 0.08f);
 
-            // MPU-6050 X軸加速度代表左右傾角 (採用動態正規化與非線性微調曲線，大幅消除遲鈍感)
-            float rawTilt = arduino.acceleration.x;
+            // 加速度 m/s² → g (平放 = 0，與畫面上顯示的三軸數值一致)，再平滑去抖
+            Vector2 accelG = new Vector2(arduino.acceleration.x, arduino.acceleration.y) / Gravity;
+            tiltSmoothed = Vector2.Lerp(tiltSmoothed, accelG, Time.deltaTime * 12f);
+
+            // X 軸代表左右傾角 (正規化後套非線性曲線)
+            float rawTilt = tiltSmoothed.x;
             if (Mathf.Abs(rawTilt) > activeDeadzone)
             {
                 float sign = Mathf.Sign(rawTilt);
@@ -334,8 +357,8 @@ public class RollingSkyBallController : MonoBehaviour
                 tiltInput = Mathf.Clamp(tiltInput, -1f, 1f);
             }
 
-            // MPU-6050 Y軸加速度代表前後傾角 (前傾往前跑，後傾往後跑)
-            float rawPitch = arduino.acceleration.y;
+            // Y 軸代表前後傾角 (前傾往前跑，後傾往後跑)
+            float rawPitch = tiltSmoothed.y;
             if (Mathf.Abs(rawPitch) > activeDeadzone)
             {
                 float sign = Mathf.Sign(rawPitch);
