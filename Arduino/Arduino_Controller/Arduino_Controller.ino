@@ -52,7 +52,9 @@ void loop() {
   // 2. 讀取三軸加速度 (m/s^2)
   sensors_event_t event;
   accel.getEvent(&event);
-  float ax = event.acceleration.x;
+  // 感測器在紙盒裡的安裝方向，使左右傾斜與遊戲中球的方向相反，
+  // 所以在這裡把 X 軸反向。若之後換了感測器安裝方向，把負號拿掉即可。
+  float ax = -event.acceleration.x;
   float ay = event.acceleration.y;
   float az = event.acceleration.z;
 

@@ -1,4 +1,4 @@
-# arduinoGame - 極速躍動 3D (Rolling Leap 3D) v1.2.1
+# arduinoGame - 極速躍動 3D (Rolling Leap 3D) v1.2.2
 
 🎮 **《極速躍動 3D》（Rolling Leap 3D）** 是一款結合 **Unity 6 3D 物理引擎** 與 **Arduino 實體感測互動** 的疾速節奏跑酷遊戲。玩家可以用實體三軸傾角控制器與超音波推進手勢，或純鍵盤滑鼠操控躍動球體：在空中賽道疾馳、挑戰 500 米通天天梯、收集水晶寶石並避開障礙陷阱！
 
@@ -6,8 +6,8 @@
 
 ## 📥 下載與遊玩 (Download & Play)
 
-1. 到 [Releases](https://github.com/agm129134-bit/arduinoGame/releases/latest) 下載 `RollingBall_v1.2.1.exe`（單一執行檔）。
-2. 直接雙擊執行。第一次啟動會花幾秒把遊戲檔案解壓到 `%LOCALAPPDATA%\RollingLeap3D\v1.2.1`，之後開啟就很快。
+1. 到 [Releases](https://github.com/agm129134-bit/arduinoGame/releases/latest) 下載 `RollingBall_v1.2.2.exe`（單一執行檔）。
+2. 直接雙擊執行。第一次啟動會花幾秒把遊戲檔案解壓到 `%LOCALAPPDATA%\RollingLeap3D\v1.2.2`，之後開啟就很快。
    - 執行檔沒有數位簽章，Windows SmartScreen 可能跳出警告，按「其他資訊 → 仍要執行」即可。
 3. 沒有 Arduino 也能直接用鍵盤滑鼠遊玩；接上控制器後，到「系統設定 → 控制器」確認 COM Port 即可。
 
@@ -26,7 +26,12 @@
 
 ---
 
-## 🆕 v1.2.1 更新內容 (Release Notes)
+## 🆕 v1.2.2 更新內容 (Release Notes)
+
+- **通天天梯可以用控制器轉視角**：控制器沒有搖桿時，天梯模式改成「左右傾斜 = 轉動視角」，向右傾視角向右轉，往前傾則朝視角方向前進。這個模式下左右傾斜不再讓球橫移，橫移只剩鍵盤 `A` / `D`；一般關卡與無盡模式不受影響。
+- **Arduino 左右方向修正**：韌體把加速度計 X 軸反向，傾斜方向與球的方向一致（`Arduino_Controller.ino`，需重新燒錄）。
+
+## v1.2.1 更新內容 (Release Notes)
 
 - **超音波不會再自己跳**：球上還留著一個舊的跳躍偵測腳本，開局或感測器沒收到回波（999）後，只要前方 20 cm 內有東西就會誤跳。現在超音波跳躍只由 v1.2 的新判定處理。
 - **通天天梯登頂畫面文字錯誤**：登頂後的結算畫面沿用了上次玩的關卡文字（例如「恭喜征服第 2 關」、「前往第 3 關」），還會把那一關標成已通關。現在顯示「成功登頂通天天梯」，沒有「下一關」按鈕，也不會影響關卡紀錄；摔落時改為顯示到達高度。

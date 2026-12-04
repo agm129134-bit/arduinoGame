@@ -39,6 +39,10 @@ public class RollingSkyCamera : MonoBehaviour
     private const float JoyPitchSpeed = 110f;     // 全推垂直角速度
     private const float JoySmoothRate = 28f;      // 一階低通 (時間常數約 36ms)，平滑但幾乎無延遲
 
+    // ---- 控制器左右傾斜轉視角 (天梯模式) ----
+    private RollingSkyBallController tiltBall;
+    private const float TiltYawSpeed = 110f;      // 傾到底的水平角速度 (度/秒，cameraSensitivity=2.0 時)
+
     public Vector3 CameraForwardXZ
     {
         get
@@ -189,6 +193,13 @@ public class RollingSkyCamera : MonoBehaviour
             // 2. Arduino 雙軸實體搖桿視角控制：自動校準中位 + 小死區 + 指數曲線 + 低延遲平滑 + 套用 Camera_Sensitivity
             if (arduino == null) arduino = FindAnyObjectByType<ArduinoReceiver>();
             UpdateJoystickCamera();
+
+            // 2b. 控制器左右傾斜轉動視角 (沒有搖桿時用這個轉視角)；向右傾 = 視角向右轉
+            if (tiltBall == null) tiltBall = target.GetComponent<RollingSkyBallController>();
+            if (tiltBall != null && Mathf.Abs(tiltBall.TiltSteer) > 0.001f)
+            {
+                yaw += tiltBall.TiltSteer * TiltYawSpeed * (Mathf.Max(0.1f, cameraSensitivity) / 2f) * Time.deltaTime;
+            }
 
             // 3. 鍵盤 Q / E 視角快速旋轉輔助
             float keyTurn = 0f;

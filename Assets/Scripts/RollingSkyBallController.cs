@@ -49,6 +49,8 @@ public class RollingSkyBallController : MonoBehaviour
     private bool isSkyTowerMode = false;
     private float baseForwardSpeed = 12.0f;
     private float currentForwardInput = 0f;
+    /// <summary>天梯模式：控制器左右傾斜量 (-1~1，右為正)，由相機讀取來轉動視角。非天梯模式恆為 0。</summary>
+    public float TiltSteer { get; private set; }
     private float lastUltrasonicDist = 50f;
     private float ultrasonicJumpCooldown = 0f;
     private bool ultrasonicArmed = false;      // 手需先「穩定」離開到門檻+5cm 外，才能再觸發一次跳躍
@@ -369,7 +371,17 @@ public class RollingSkyBallController : MonoBehaviour
         }
 
         // 雙軌融合：鍵盤或硬體體感
-        currentHorizontalInput = (Mathf.Abs(keyboardInput) > 0.01f) ? keyboardInput : tiltInput;
+        if (isSkyTowerMode)
+        {
+            // 天梯模式：控制器沒有搖桿，左右傾斜改為轉動視角 (相機讀 TiltSteer)；左右平移只留給鍵盤
+            TiltSteer = tiltInput;
+            currentHorizontalInput = keyboardInput;
+        }
+        else
+        {
+            TiltSteer = 0f;
+            currentHorizontalInput = (Mathf.Abs(keyboardInput) > 0.01f) ? keyboardInput : tiltInput;
+        }
         currentForwardInput = (Mathf.Abs(forwardKb) > 0.01f) ? forwardKb : pitchInput;
     }
 
