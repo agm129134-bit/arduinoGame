@@ -168,8 +168,49 @@ public class RollingSkyGameManager : MonoBehaviour
         UpdateGemUI();
         StartCoroutine(DelayedRefreshTotalGems());
 
+        if (PlayerPrefs.GetInt("IsSkyTowerMode", 0) == 1) EnsureSkyTowerControlHint();
+
         // 鎖定並隱藏滑鼠游標，防止游標滑出視窗並提升遊玩沉浸感
         SetCursorLocked(true);
+    }
+
+    private GameObject skyTowerControlHint;
+
+    /// <summary>
+    /// 通天天梯：畫面右側常駐操作說明 (預演時其他人不知道怎麼操作)。按 H 可隱藏 / 顯示。
+    /// </summary>
+    void EnsureSkyTowerControlHint()
+    {
+        if (skyTowerControlHint != null) return;
+        Canvas canvas = FindAnyObjectByType<Canvas>();
+        if (canvas == null) return;
+
+        GameObject panel = new GameObject("SkyTowerControlHint");
+        panel.transform.SetParent(canvas.transform, false);
+        panel.transform.SetAsFirstSibling(); // 壓在暫停 / 結算面板之下
+        Image bg = panel.AddComponent<Image>();
+        bg.color = new Color(0f, 0f, 0f, 0.55f);
+        bg.raycastTarget = false;
+        RectTransform rt = panel.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
+        rt.pivot = new Vector2(1f, 0.5f);
+        rt.anchoredPosition = new Vector2(-24f, 40f);
+        rt.sizeDelta = new Vector2(430f, 330f);
+
+        string content =
+            "<b><color=#FFD54A>通天天梯 操作說明</color></b>\n\n" +
+            "<color=#7FE7FF>控制器往下傾</color>　→ 前進\n" +
+            "<color=#7FE7FF>控制器往上傾</color>　→ 後退\n" +
+            "<color=#7FE7FF>控制器左右傾</color>　→ 轉動視角\n" +
+            "<color=#7FE7FF>手推近感測器</color>　→ 跳躍\n" +
+            "<size=20>(手先離開，再推近一次跳一下)</size>\n\n" +
+            "<size=20>鍵盤：W/S 前後　A/D 左右　Space 跳\nESC 暫停　H 隱藏此說明</size>";
+        Text t = CreateText(panel.transform, "HintText", content, 25, Color.white, Vector2.zero, rt.sizeDelta - new Vector2(30f, 20f), GetDefaultFont(), FontStyle.Normal);
+        t.supportRichText = true;
+        t.alignment = TextAnchor.MiddleLeft;
+        t.lineSpacing = 1.15f;
+
+        skyTowerControlHint = panel;
     }
 
     /// <summary>
@@ -228,6 +269,9 @@ public class RollingSkyGameManager : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.F2)) AddDebugGems(500);
 
         if (isBuilderMode) return; // 建造模式由 TrackBuilderManager 掌管輸入
+
+        if (skyTowerControlHint != null && Input.GetKeyDown(KeyCode.H))
+            skyTowerControlHint.SetActive(!skyTowerControlHint.activeSelf);
 
         // 正常遊戲狀態下若游標未鎖定，玩家點擊視窗時自動重新鎖定游標
         if (!isPaused && !isGameOver && !isVictory)
@@ -881,7 +925,7 @@ public class RollingSkyGameManager : MonoBehaviour
     void UpdateInGameHardwareReadout()
     {
         if (inGameHardwareStatusText == null) return;
-        if (arduino != null && arduino.distance > 0)
+        if (arduino != null && arduino.IsConnected)
         {
             inGameHardwareStatusText.text = $"• 實體裝置連線中 (Port: {arduino.portName})\n超音波測距: <color=yellow>{arduino.distance:F1} cm</color>\nMPU-6050 傾角: X=<color=cyan>{arduino.acceleration.x:F2}</color>, Y=<color=cyan>{arduino.acceleration.y:F2}</color>";
         }
@@ -1458,9 +1502,9 @@ public class RollingSkyGameManager : MonoBehaviour
         bool isSkyTower = (PlayerPrefs.GetInt("IsSkyTowerMode", 0) == 1);
         if (isSkyTower)
         {
-            if (arduino != null && arduino.distance > 0)
+            if (arduino != null && arduino.IsConnected)
             {
-                hardwareStatusText.text = $"推進跳躍測距: <color=yellow>{arduino.distance:F1} cm</color> (前推跳躍) | 3軸前後/左右: <color=cyan>Y={arduino.acceleration.y:F2}, X={arduino.acceleration.x:F2}</color> | <color=white>[ESC: 暫停]</color>";
+                hardwareStatusText.text = $"推進跳躍測距: <color=yellow>{(arduino.distance >= 300f ? "--" : arduino.distance.ToString("F1"))} cm</color> (手推近跳躍) | 3軸前後/左右: <color=cyan>Y={arduino.acceleration.y:F2}, X={arduino.acceleration.x:F2}</color> | <color=white>[ESC: 暫停]</color>";
             }
             else
             {
@@ -1469,7 +1513,7 @@ public class RollingSkyGameManager : MonoBehaviour
             return;
         }
 
-        if (arduino != null && arduino.distance > 0)
+        if (arduino != null && arduino.IsConnected)
         {
             hardwareStatusText.text = $"超音波測距: <color=yellow>{arduino.distance:F1} cm</color> (揮手跳躍) | 傾斜感應: <color=cyan>{arduino.acceleration.x:F2}</color> | <color=white>[ESC: 暫停選單]</color>";
         }

@@ -57,6 +57,8 @@ public class RollingSkyBallController : MonoBehaviour
     private float ultrasonicFarTime = 0f;      // 連續處於門檻+5cm 外的時間
     private float ultrasonicNearTime = 0f;     // 連續處於門檻內的時間
     private const float UltrasonicConfirmTime = 0.08f; // 讀值需持續超過一筆 (Arduino 每 50ms 一筆)，單筆誤讀不算
+    private float ultrasonicNoEchoTime = 0f;   // 連續收不到回波 (999) 的時間
+    private const float UltrasonicNoEchoArmTime = 0.3f; // 約連續 3 筆 999 才當成「手已離開」
 
     // 加速度計：Arduino 送的是 m/s²，換算成 g
     private const float Gravity = 9.81f;
@@ -212,16 +214,21 @@ public class RollingSkyBallController : MonoBehaviour
             float jumpThresh = PlayerPrefs.GetFloat("Jump_Distance", 20.0f);
 
             // 跳躍條件：手先穩定離開到「門檻+5cm」外 (上膛)，再穩定推進到門檻內 → 跳一次。
-            // 超出量測範圍 (Arduino 沒收到回波時送 999) 或 ≤2cm 都是無效讀數，不上膛也不觸發，
-            // 避免回波偶爾掉失時，前方近距離物體一回來就被當成推手。
-            bool valid = dist > 2f && dist < 300f;
+            // Arduino 沒收到回波時送 999：手移開後感測器前方常是空曠處，會一直是 999。
+            // 舊版把 999 一律當無效讀數 → 永遠無法上膛 → 推手不會跳 (預演時「距離跑到 999 判定失靈」)。
+            // 現在 999 持續 0.3 秒以上就視為「手已離開」可上膛；單筆掉失 (約 0.1 秒) 仍不算，
+            // 避免前方近距離物體回波偶爾掉一筆就被當成推手。≤2cm 仍是無效讀數。
+            bool noEcho = dist >= 300f;
+            bool valid = dist > 2f && !noEcho;
             bool far = valid && dist > jumpThresh + 5f;
             bool near = valid && dist <= jumpThresh;
 
             ultrasonicFarTime = far ? ultrasonicFarTime + Time.deltaTime : 0f;
             ultrasonicNearTime = near ? ultrasonicNearTime + Time.deltaTime : 0f;
+            ultrasonicNoEchoTime = noEcho ? ultrasonicNoEchoTime + Time.deltaTime : 0f;
 
-            if (ultrasonicFarTime >= UltrasonicConfirmTime) ultrasonicArmed = true;
+            if (ultrasonicFarTime >= UltrasonicConfirmTime || ultrasonicNoEchoTime >= UltrasonicNoEchoArmTime)
+                ultrasonicArmed = true;
 
             if (ultrasonicArmed && ultrasonicNearTime >= UltrasonicConfirmTime && ultrasonicJumpCooldown <= 0f)
             {
@@ -376,6 +383,8 @@ public class RollingSkyBallController : MonoBehaviour
             // 天梯模式：控制器沒有搖桿，左右傾斜改為轉動視角 (相機讀 TiltSteer)；左右平移只留給鍵盤
             TiltSteer = tiltInput;
             currentHorizontalInput = keyboardInput;
+            // 預演回饋：天梯模式控制器「往下傾 = 前進、往上傾 = 後退」較直覺，前後方向反過來 (鍵盤 W/S 不受影響)
+            pitchInput = -pitchInput;
         }
         else
         {

@@ -47,7 +47,15 @@ void loop() {
   digitalWrite(TRIG_PIN, LOW);
   long duration = pulseIn(ECHO_PIN, HIGH, 30000); // 30ms 超時保護
   float distance = (duration / 2.0) * 0.0343;     // 換算距離 (公分)
-  if (distance == 0) distance = 999;              // 超出量測範圍
+  if (distance == 0 || distance > 400) {
+    distance = 999;                               // 沒收到回波 / 超出量測範圍 (HC-SR04 規格 2~400cm)
+    // 部分 HC-SR04 副廠模組漏接一次回波後，ECHO 腳會卡在 HIGH，之後每筆都逾時 → 一直送 999 直到重新上電。
+    // 短暫把 ECHO 腳拉 LOW 讓模組復位。
+    pinMode(ECHO_PIN, OUTPUT);
+    digitalWrite(ECHO_PIN, LOW);
+    delay(2);
+    pinMode(ECHO_PIN, INPUT);
+  }
 
   // 2. 讀取三軸加速度 (m/s^2)
   sensors_event_t event;
